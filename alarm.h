@@ -23,7 +23,7 @@ static bool al_arc_drag, av_arc_drag;
 static volatile bool al_cmd_test, al_cmd_stop;
 static char al_time_str[12], al_on_str[8];
 static char al_ring_head[16] = "Alarm", al_ring_big[12] = "00:00";
-static char al_vol_pct[12], al_vol_sub[16], al_vol_lbl[16];
+static char al_vol_pct[12], al_vol_lbl[16];
 static const char *const AL_STEP_LABEL[4] = {"- Hour", "+ Hour", "- Min", "+ Min"};
 
 static HaloItem al_head, al_time, al_btn[AB_COUNT], al_btn_txt[AB_COUNT];
@@ -74,7 +74,6 @@ static void alarm_update_texts() {
   snprintf(al_time_str, sizeof(al_time_str), "%02d:%02d", al_hour, al_min);
   snprintf(al_on_str, sizeof(al_on_str), al_enabled ? "On" : "Off");
   snprintf(al_vol_pct, sizeof(al_vol_pct), "%d%%", al_vol * 10);
-  snprintf(al_vol_sub, sizeof(al_vol_sub), "%d%%", al_vol * 10);
   snprintf(al_vol_lbl, sizeof(al_vol_lbl), "Vol %d%%", al_vol * 10);
   al_dirty = true;
   al_dirty_ms = millis();
@@ -100,9 +99,9 @@ static void alarm_load() {
   al_dirty = false;  // just loaded from flash
 }
 
-static void alarm_save_poll() {  // from loop()
-  if (halo_finger.down) return;
-  if (!al_dirty || millis() - al_dirty_ms < 800) return;
+static void alarm_save_poll(bool force = false) {  // from loop()
+  if (!force && (halo_finger.down || millis() - al_dirty_ms < 800)) return;
+  if (!al_dirty) return;
   al_dirty = false;
   Preferences p;
   if (p.begin("halowatch", false)) {

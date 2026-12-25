@@ -1,7 +1,7 @@
 // settings.h — the "Settings" screen: a list of cards. "Display": brightness (display.h); "Always On": toggle switch
 // kept in the list (dim Always On clock vs dark screen when idle, power.h); "Dim after": idle seconds before dimming
-// (15 s, 30 s, 1 min, 2 min, 5 min, or Never = idle 0); "Battery": level and history (battery.h); "Alarm volume"
-// (alarm.h). A tap on a card with a screen opens it over Settings (back — swipe from the left edge, to the face — down
+// (15 s, 30 s, 1 min, 2 min, 5 min, or Never = idle 0); "Battery": level and history (battery.h); "Power":
+// Sleep or hardware Off screen. A tap on a card with a screen opens it over Settings (back — swipe from the left edge, to the face — down
 // from the top or up from the bottom edge).
 //
 // What is set here is kept in flash (NVS, namespace "halowatch": "bright", "lock", "aod", "idle", "fmt24", "tz_idx"): read in setup()
@@ -94,6 +94,127 @@ static void timeout_draw() {
 static const HaloScreen TIMEOUT_SCREEN = {timeout_enter, timeout_update, timeout_layout, timeout_draw, false,
                                           HALO_HOME_BOTH};
 
+// ---------- "Power" screen: Sleep (dark light sleep) or Off (AXP2101 hardware power-off) ----------
+static void settings_save_poll(bool force);
+static HaloItem pm_head, pm_sleep_btn, pm_sleep_txt, pm_off_btn, pm_off_txt, pm_hint;
+static Press pm_press[2];
+static float pm_mid_head, pm_mid_sleep, pm_mid_off, pm_mid_cfm;
+static uint32_t pm_off_arm_ms;
+static int pm_armed = -1;
+static volatile bool pm_cmd_sleep, pm_cmd_off;
+
+static void power_menu_off_exec() {  // frame task — cuts hardware power
+  Serial.println("power: shutting down (press PWR to power back on)");
+  if (al_ringing) alarm_stop_ring();
+  pl_playing = false, mu_play = false, mu_fill_alt = nullptr;
+  halo_audio_volume(0);
+  settings_save_poll(true);  // flush pending settings to NVS before rails are cut
+  alarm_save_poll(true);
+  halo_display_on(false);
+  HaloI2c pmu = halo_i2c(0x34);  // AXP2101 on shared I2C bus
+  uint8_t reg10 = 0;
+  if (pmu && halo_i2c_read(pmu, 0x10, &reg10, 1)) {
+    halo_i2c_write(pmu, 0x10, reg10 | 0x01);  // AXP2101 COMMON_CONFIG (0x10) bit 0: shutdown (as XPowersLib shutdown())
+  }
+  delay(500);
+  esp_restart();  // fallback only if AXP2101 keeps rails up
+}
+
+static void power_menu_build() {
+  pm_mid_head = halo_text_mid(t_title, "Power");
+  pm_mid_sleep = halo_text_mid(t_title, "Sleep");
+  pm_mid_off = halo_text_mid(t_title, "Power Off");
+  pm_mid_cfm = halo_text_mid(t_title, "Confirm Off?");
+  for (auto &p : pm_press) halo_spring_set(p.s, 0), p.going_down = false;
+}
+
+static void power_menu_enter() {
+  pm_off_arm_ms = 0;
+  pm_armed = -1;
+  for (auto &p : pm_press) halo_spring_set(p.s, 0), p.going_down = false;
+}
+
+static void power_menu_update(float dt) {
+  if (pm_cmd_sleep) {
+    pm_cmd_sleep = false;
+    pl_playing = false, mu_play = false;  // release music stay-awake
+    halo_nav_to_face(true);              // waking lands on the watch face
+    pw_fade(false);                      // power.h: fade to dark (PW_DARK) and light sleep
+  }
+  if (pm_cmd_off) {
+    pm_cmd_off = false;
+    power_menu_off_exec();
+  }
+
+  HaloFinger &f = halo_finger;
+  if (pm_off_arm_ms && (int32_t)(halo_ms() - pm_off_arm_ms) > 3000) pm_off_arm_ms = 0;
+  if (f.pressed && !f.owner) {
+    if (fabsf(f.x - CX) < 145 && fabsf(f.y - 176) < 46) {
+      pm_armed = 0, halo_finger_claim(&pm_head);
+    } else if (fabsf(f.x - CX) < 145 && fabsf(f.y - 288) < 46) {
+      pm_armed = 1, halo_finger_claim(&pm_head);
+    }
+  }
+  if (f.dragging) pm_armed = -1;
+  if (f.tap) {
+    const int b = pm_armed;
+    if (b == 0) {
+      pm_cmd_sleep = true;
+    } else if (b == 1) {
+      if (pm_off_arm_ms) {
+        pm_off_arm_ms = 0;
+        pm_cmd_off = true;
+      } else {
+        pm_off_arm_ms = halo_ms();
+        Serial.println("power: tap again to confirm Power Off");
+      }
+    }
+    pm_armed = -1;
+  }
+  if (!f.down) pm_armed = -1;
+  press_update(pm_press[0], pm_armed == 0 && f.down, dt);
+  press_update(pm_press[1], pm_armed == 1 && f.down, dt);
+}
+
+static void power_menu_layout(const HaloView &v) {
+  text_mid(pm_head, t_title, "Power", pm_mid_head, CX, 78, 1, TEXT, 1, &halo_black);
+  pm_head.on_black = true;
+  halo_view_commit(pm_head, v);
+
+  const float ps = halo_clamp01(pm_press[0].s.x), po = halo_clamp01(pm_press[1].s.x);
+  pm_sleep_btn.kind = HI_RRECT, pm_sleep_btn.x = CX, pm_sleep_btn.y = 176, pm_sleep_btn.w = 280, pm_sleep_btn.h = 88;
+  pm_sleep_btn.r = 44 - 16 * ps, pm_sleep_btn.scale = 1, pm_sleep_btn.color = 0x78D9EC, pm_sleep_btn.alpha = 1,
+  pm_sleep_btn.on_black = true;
+  halo_view_commit(pm_sleep_btn, v);
+  text_mid(pm_sleep_txt, t_title, "Sleep", pm_mid_sleep, CX, 176, 1.2f, 0x0B1B20, 1, &pm_sleep_btn);
+  pm_sleep_txt.on_black = true;
+  halo_view_commit(pm_sleep_txt, v);
+
+  const bool arm = pm_off_arm_ms != 0;
+  pm_off_btn.kind = HI_RRECT, pm_off_btn.x = CX, pm_off_btn.y = 288, pm_off_btn.w = 280, pm_off_btn.h = 88;
+  pm_off_btn.r = 44 - 16 * po, pm_off_btn.scale = 1, pm_off_btn.color = arm ? 0xFF453A : 0x3A2020, pm_off_btn.alpha = 1,
+  pm_off_btn.on_black = true;
+  halo_view_commit(pm_off_btn, v);
+  const char *ol = arm ? "Confirm Off?" : "Power Off";
+  text_mid(pm_off_txt, t_title, ol, arm ? pm_mid_cfm : pm_mid_off, CX, 288, 1.1f, arm ? 0xFFFFFF : 0xFF8B85, 1, &pm_off_btn);
+  pm_off_txt.on_black = true;
+  halo_view_commit(pm_off_txt, v);
+
+  const char *hint = arm ? "Tap again within 3 s" : "Off: press PWR to restart";
+  text_mid(pm_hint, t20, hint, halo_text_mid(t20, hint), CX, 372, 1, arm ? 0xFDD663 : DIM, 1, &halo_black);
+  pm_hint.on_black = true;
+  halo_view_commit(pm_hint, v);
+}
+
+static void power_menu_draw() {
+  halo_item_draw(pm_head);
+  halo_item_draw(pm_sleep_btn), halo_item_draw(pm_sleep_txt);
+  halo_item_draw(pm_off_btn), halo_item_draw(pm_off_txt), halo_item_draw(pm_hint);
+}
+
+static const HaloScreen POWER_MENU_SCREEN = {power_menu_enter, power_menu_update, power_menu_layout, power_menu_draw,
+                                             false, HALO_HOME_BOTH};
+
 // ---------- Settings list ----------
 enum : uint8_t { SE_OPEN, SE_TOGGLE_AOD, SE_TOGGLE_FMT24, SE_TOGGLE_TZ };
 static char clock_fmt_sub[24], clock_tz_sub[28];
@@ -110,7 +231,7 @@ static const SeRow SE_ROWS[] = {
     {"Always On", pw_aod_sub, "\uf185", 0x78D9EC, nullptr, SE_TOGGLE_AOD},
     {"Dim after", pw_idle_sub, "\uf013", 0xA8C7FA, &TIMEOUT_SCREEN, SE_OPEN},
     {"Battery", "level and history", "\uf240", 0x5CF08A, &BATTERY_SCREEN, SE_OPEN},
-    {"Alarm volume", al_vol_sub, "\uf028", 0xBAC3FF, &ALARM_VOL_SCREEN, SE_OPEN},
+    {"Power", "sleep or turn off", "\uf0e7", 0xFFB030, &POWER_MENU_SCREEN, SE_OPEN},
 };
 #define SE_IDX_AOD 3
 #define SE_N (int)(sizeof(SE_ROWS) / sizeof(SE_ROWS[0]))
@@ -146,20 +267,20 @@ static void settings_load() {
   settings_refresh_texts();
 }
 
-static void settings_save_poll() {  // from loop()
-  if (halo_finger.down) return;  // flash writes stall caches — never mid-touch
+static void settings_save_poll(bool force = false) {  // from loop()
+  if (!force && halo_finger.down) return;  // flash writes stall caches — never mid-touch
   if (dp_locked != se_lock_saved) se_lock_saved = dp_locked, se_prefs.putBool("lock", se_lock_saved);  // at once
   if (pw_aod_on != pw_aod_saved) pw_aod_saved = pw_aod_on, se_prefs.putBool("aod", pw_aod_saved);
   if (clock_24h != fmt24_saved) fmt24_saved = clock_24h, se_prefs.putBool("fmt24", fmt24_saved);
   if (clock_tz_idx != tz_idx_saved) tz_idx_saved = clock_tz_idx, se_prefs.putUChar("tz_idx", tz_idx_saved);
   const int v = dp_value;
   if (v != se_seen) se_seen = v, se_changed_at = millis();
-  if (v != se_saved && millis() - se_changed_at > 800) {
+  if (v != se_saved && (force || millis() - se_changed_at > 800)) {
     se_prefs.putUChar("bright", v), se_saved = v;
     LOG("brightness %d/%d (%d) saved\n", v, DP_STEPS, DP_LEVEL[v]);
   }
   if (pw_idle_s != pw_idle_seen) pw_idle_seen = pw_idle_s, pw_idle_chg_at = millis();
-  if (pw_idle_s != pw_idle_saved && millis() - pw_idle_chg_at > 800) {
+  if (pw_idle_s != pw_idle_saved && (force || millis() - pw_idle_chg_at > 800)) {
     pw_idle_saved = pw_idle_s;
     se_prefs.putInt("idle", pw_idle_saved);
     LOG("idle timeout %d s saved\n", pw_idle_saved);
@@ -174,6 +295,7 @@ static void settings_build() {
   se_mid_head = halo_text_mid(t_title, "Settings");
   for (int i = 0; i < SE_N; i++) se_mid_icon[i] = halo_text_mid(ic24, SE_ROWS[i].icon);
   settings_refresh_texts();
+  power_menu_build();
 }
 
 static void settings_enter() {  // from the top

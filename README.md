@@ -56,7 +56,7 @@ python tools/halo_music.py . --flash --port COM12
 - **Watch face:** 24-hour or 12-hour clock (toggle in Settings), date, Zhuhai weather pill (tap to open Weather), and a mini battery icon + percent above the date. Battery turns green on USB, red at ≤20%. Tapping outside the pill plays a short date/digit roll demo; swiping up opens the gallery.
 - **Gallery cards:**
   - **Stopwatch** — page 0 Stopwatch (start/pause/resume, lap while running, reset, hundredths) and page 1 Countdown Timer (`±1m`/`±10s` steppers, `1m`/`3m`/`5m`/`10m` presets that start immediately, start/pause, reset). Timer keeps CPU awake to finish on time even if you leave the screen and rings the speaker chime with a `Timer / Done` overlay.
-  - **Alarm** — one daily alarm (`± Hour` / `± Min`, `On`/`Off` toggle, `Test` button, `Vol` pill + left-edge volume arc, full `Alarm volume` screen with `+`/`−` buttons). Chime at alarm volume, tap or 60 s to stop. Alarm volume is independent of music volume and saved to flash.
+  - **Alarm** — one daily alarm (`± Hour` / `± Min`, `On`/`Off` toggle, `Test` button, `Vol` pill + left-edge volume arc, full `Alarm volume` screen with `+`/`−` buttons). Chime at alarm volume, tap or 60 s to stop. Alarm volume (set on the Alarm screen via `Vol` or the left-edge arc) is independent of music volume and saved to flash.
   - **Music** — player for the 4 tracks in flash (IMA ADPCM on ES8311 speaker).
   - **Weather** — 3 pages: Zhuhai, Dongguan, Santo Domingo (live Open-Meteo, city-local hourly times).
   - **Settings** (also in order):
@@ -66,7 +66,7 @@ python tools/halo_music.py . --flash --port COM12
     4. `Always On` — switch between dim clock when idle vs screen turning dark (saved)
     5. `Dim after` — idle timeout picker: `15 s`, `30 s`, `1 min`, `2 min`, `5 min`, `Never` (saved)
     6. `Battery` — charge level and 24-hour history
-    7. `Alarm volume` — volume screen for the alarm
+    7. `Power` — Sleep (dark light-sleep, wakes by touch/BOOT/motion) or Power Off (tap twice within 3 s; saves settings to flash, silences audio and shuts down AXP2101 rails — press **PWR** to power back on)
 - **Low-battery alert:** at ≤15% on battery (not on USB/charging), the watch wakes and chimes `Battery low` with the level for 5 s (tap to stop sooner). Re-arms after charge reaches ≥20% or USB power.
 - Low-battery and timeout settings apply on battery and on USB; on USB power the board does not light-sleep (keeps USB port alive for flashing). Physical **BOOT** button dims the screen dark immediately; **PWR** locks/unlocks touch.
 
