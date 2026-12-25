@@ -53,7 +53,7 @@ python tools/halo_music.py . --flash --port COM12
 
 ## Features and Settings
 
-- **Watch face:** 24-hour or 12-hour clock (toggle in Settings), date, a `Zhuhai` city label above the Zhuhai weather pill (tap either to open Weather), and a mini battery icon + percent above the date. Battery turns green on USB, red at ≤20%. Tapping elsewhere on the clock does nothing (time never jumps from touch); swiping up opens the gallery (5 cards, no trailing More button).
+- **Watch face:** 24-hour or 12-hour clock (toggle in Settings), date, seconds beside the clock, a city label above the weather pill (follows the selected location), and a top status row with Wi-Fi status icon (green when connected, dim when radio off) and battery icon + % + gold charging bolt (lit only while charging). Battery turns green on USB, red at ≤20%. **Tapping the clock** cycles the location among the 3 saved cities (Zhuhai → Dongguan → Santo Domingo), updating the timezone/local time, city label and face weather pill together (saved to flash). Tapping the city label or weather pill opens Weather; swiping up opens the gallery (5 cards, no More button).
 - **Gallery cards:**
   - **Stopwatch** — page 0 Stopwatch (start/pause/resume, lap while running, reset, hundredths) and page 1 Countdown Timer (`±1m`/`±10s` steppers, `1m`/`3m`/`5m`/`10m` presets that start immediately, start/pause, reset). Timer keeps CPU awake to finish on time even if you leave the screen and rings the speaker chime with a `Timer / Done` overlay.
   - **Alarm** — one daily alarm (`± Hour` / `± Min`, `On`/`Off` toggle, `Test` button, `Vol` pill + left-edge volume arc, full `Alarm volume` screen with `+`/`−` buttons). Chime at alarm volume, tap or 60 s to stop. Alarm volume (set on the Alarm screen via `Vol` or the left-edge arc) is independent of music volume and saved to flash.
@@ -62,7 +62,7 @@ python tools/halo_music.py . --flash --port COM12
   - **Settings** (also in order):
     1. `Display` — brightness slider
     2. `Clock format` — tap to toggle 24-hour / 12-hour on face and top arc clock (saved)
-    3. `Timezone` — tap to switch Zhuhai (UTC+8) / Santo Domingo (UTC−4) (saved)
+    3. `Timezone` — tap to cycle Zhuhai (UTC+8) / Dongguan (UTC+8) / Santo Domingo (UTC−4), same as tapping the clock (saved)
     4. `Always On` — switch between dim clock when idle vs screen turning dark (saved)
     5. `Dim after` — idle timeout picker: `15 s`, `30 s`, `1 min`, `2 min`, `5 min`, `Never` (saved)
     6. `Battery` — charge level and 24-hour history

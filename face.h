@@ -55,6 +55,9 @@ static HaloRoll r_time, r_date, r_temp;
 static HaloItem fc_pill, fc_icon_in, fc_icon_out;
 static HaloItem fc_city;
 static float fc_mid_city;
+static HaloItem fc_sec, fc_w_arc[3], fc_w_dot, fc_bolt;
+static float fc_mid_sec, fc_mid_bolt;
+static char fc_sec_str[8] = "--";
 static HaloSpring fc_icon_t;  // icon change: 0 -> 1
 static HaloSpringK K_ICON;
 static const HaloImage *fc_icon, *fc_icon_old;
@@ -76,9 +79,9 @@ static float pill_width() {
   return fc_pen + halo_roll_width(r_temp) + fc_pad_r;
 }
 
-// The weather "here" on the face pill: Zhuhai (WX_HERE_IDX in weather.h)
+// The weather on the face pill follows the selected location (clock_tz_idx, 0..2 = WX_CITY index)
 static void face_weather(bool animate = true) {
-  const WxDay &d = wx_day(WX_HERE_IDX);
+  const WxDay &d = wx_day(clock_tz_idx % 3);
   if (FACE_ICON[d.kind] != fc_icon && animate) {
     fc_icon_old = fc_icon;
     halo_spring_set(fc_icon_t, 0);
@@ -119,6 +122,8 @@ static void face_build() {
   r_temp.rise = 15 * FACE_SCALE;  // the temperature rolls inside the pill (its letters are drawn with the pill's colors)
   halo_roll_init(r_temp, f_temp, "0123456789", 0);
   fc_mid_city = halo_text_mid(t24, WX_CITY[WX_HERE_IDX]);
+  fc_mid_sec = halo_text_mid(t24, "00");
+  fc_mid_bolt = halo_text_mid(ic24, "\uf0e7");
   halo_roll_set(r_time, "--:--", false);
   face_weather(false);
   halo_spring_set(fc_icon_t, 1);
@@ -154,6 +159,7 @@ static void face_tick(float dt) {
                   clock_24h ? fc_hour : (fc_hour % 12 ? fc_hour % 12 : 12), fc_min);  // 12/24h by Settings
       halo_roll_set(r_time, s, !fc_still);
     }
+    snprintf(fc_sec_str, sizeof(fc_sec_str), "%02d", t.tm_sec);  // live seconds (on main face)
     if (t.tm_yday != fc_yday) {  // "THU, 29 OCT" — the mockup's format
       fc_yday = t.tm_yday;
       snprintf(s, sizeof(s), "%s, %d %s", WEEKDAY[t.tm_wday], t.tm_mday, MONTH[t.tm_mon]);
@@ -177,13 +183,26 @@ static void face_open_weather() {
   halo_nav_face_open(WEATHER, fc_fx, CX, PILL_Y, pill_width(), PILL_H);
 }
 
-// Pill or city label opens the Weather screen; tapping elsewhere on the clock does nothing (clock never jumps)
+// Tap on the clock cycles the 3 saved locations (Zhuhai, Dongguan, Santo Domingo) — time + city label + pill weather.
+// Tap on the city label or weather pill opens the Weather screen.
 static void face_update(float) {
   const HaloFinger &f = halo_finger;
   if (!f.tap || f.owner) return;
   const bool on_pill = fabsf(f.x - CX) < pill_width() / 2 + 10 && fabsf(f.y - PILL_Y) < PILL_H / 2 + 10;
-  const bool on_city = fabsf(f.x - CX) < 90 && fabsf(f.y - 295) < 20;
-  if (on_pill || on_city) face_open_weather();
+  const bool on_city = fabsf(f.x - CX) < 95 && fabsf(f.y - 295) < 16;
+  if (on_pill || on_city) {
+    face_open_weather();
+    return;
+  }
+  if (f.y > 70 && f.y < 275 && fabsf(f.x - CX) < 175) {
+    clock_tz_idx = (clock_tz_idx + 1) % 3;
+    clock_apply_tz();
+    fc_offset = 0, fc_demo_until = 0;  // real local time of the selected city, no demo offset
+    fc_min = fc_hour = fc_yday = -1, fc_check = true, clock_m = clock_h = -1;
+    fc_mid_city = halo_text_mid(t24, WX_CITY[clock_tz_idx]);
+    face_weather(true);  // pill temperature and icon roll to this city's weather
+    Serial.printf("clock: location -> %s (UTC%s)\n", WX_CITY[clock_tz_idx], clock_tz_idx == 2 ? "-4" : "+8");
+  }
 }
 
 static void fc_brect(HaloItem &it, float x0, float y0, float x1, float y1, float r, uint32_t col, const HaloView &v) {
@@ -193,36 +212,68 @@ static void fc_brect(HaloItem &it, float x0, float y0, float x1, float y1, float
 }
 
 static void face_layout(const HaloView &v) {
-  // Battery mini indicator above the date (hidden if no battery is fitted)
-  {
-    const HaloBattery b = halo_battery();
-    const bool has = b.ok && b.present && b.percent >= 0;
-    if (has) {
-      const int pct = constrain(b.percent, 0, 100);
-      snprintf(fc_bat_str, sizeof(fc_bat_str), "%d%%", pct);
-      const float tw = halo_text_width(t20, fc_bat_str, 0), x0 = CX - (34.0f + tw) / 2, by = 44.0f;
-      const uint32_t lvl = (b.usb || b.charging) ? 0x30D158 : pct <= 20 ? 0xFF453A : 0xC2C3CB;
-      fc_brect(fc_bat_out, x0, by - 7.5f, x0 + 28, by + 7.5f, 4, 0x8E9099, v);
-      fc_brect(fc_bat_in, x0 + 1.5f, by - 6, x0 + 26.5f, by + 6, 2.5f, 0x000000, v);
-      fc_brect(fc_bat_fill, x0 + 3.5f, by - 4.5f, x0 + 3.5f + 21.0f * pct / 100.0f, by + 4.5f, 2, lvl, v);
-      fc_brect(fc_bat_nub, x0 + 28.5f, by - 3, x0 + 31.5f, by + 3, 1.5f, 0x8E9099, v);
-      text_base(fc_bat_txt, t20, fc_bat_str, x0 + 34.0f, by + 6.5f, 1.0f, b.usb ? 0x30D158 : 0xC2C3CB, 1, &halo_black);
-      fc_bat_txt.on_black = true;
-      halo_view_commit(fc_bat_txt, v);
-    } else {
-      fc_bat_out.alpha = fc_bat_in.alpha = fc_bat_fill.alpha = fc_bat_nub.alpha = fc_bat_txt.alpha = 0;
-      halo_view_commit(fc_bat_out, v), halo_view_commit(fc_bat_in, v), halo_view_commit(fc_bat_fill, v);
-      halo_view_commit(fc_bat_nub, v), halo_view_commit(fc_bat_txt, v);
-    }
-  }
+  const float ty = FACE_TIME_Y - 26.0f;  // clock lifted slightly for a balanced layout with city label and seconds
   halo_roll_layout(r_date, CX, FACE_DATE_Y, FACE_DATE, 1, &halo_black, v);
-  halo_roll_layout(r_time, CX, FACE_TIME_Y, FACE_WHITE, 1, &halo_black, v);
+  halo_roll_layout(r_time, CX, ty, FACE_WHITE, 1, &halo_black, v);
+
+  // Small live seconds at a fixed left-aligned slot beside the clock digits (hidden when clock not synced)
+  if (halo_clock_valid()) {
+    text_mid(fc_sec, t24, fc_sec_str, fc_mid_sec, CX, 269.0f, 1.0f, FACE_DATE, 1, &halo_black);
+    fc_sec.align = 1;
+  } else {
+    text_mid(fc_sec, t24, "--", fc_mid_sec, CX, 269.0f, 1.0f, FACE_DATE, 0, &halo_black);
+    fc_sec.align = 1;
+  }
+  fc_sec.on_black = true;
+  halo_view_commit(fc_sec, v);
+
+  // Top status row: [Wi-Fi fan]  [battery + %]  [charge bolt slot] — fixed slot positions so nothing shifts
+  const HaloBattery b = halo_battery();
+  const bool has_bat = b.ok && b.present && b.percent >= 0;
+  const float wx_cx = CX - 56.0f, wy = 42.0f;
+  const bool wconn = WiFi.status() == WL_CONNECTED;
+  const uint32_t wcol = wconn ? 0x5CF08A : 0x9E9E9E;
+  const float wa = wconn ? 1.0f : 0.22f;
+  static const float WR[3] = {6.5f, 10.5f, 14.5f};
+  for (int i = 0; i < 3; i++) {
+    HaloItem &a = fc_w_arc[i];
+    a.kind = HI_ARC, a.x = wx_cx, a.y = wy + 5.5f, a.r = WR[i], a.w = 2.4f, a.scale = 1;
+    a.a0 = -0.62f, a.a1 = 0.62f, a.color = wcol, a.alpha = wa, a.on_black = true;
+    halo_view_commit(a, v);
+  }
+  fc_w_dot.kind = HI_CIRCLE, fc_w_dot.x = wx_cx, fc_w_dot.y = wy + 5.5f, fc_w_dot.r = 2.2f, fc_w_dot.scale = 1;
+  fc_w_dot.color = wcol, fc_w_dot.alpha = wa, fc_w_dot.on_black = true;
+  halo_view_commit(fc_w_dot, v);
+
+  if (has_bat) {
+    const int pct = constrain(b.percent, 0, 100);
+    snprintf(fc_bat_str, sizeof(fc_bat_str), "%d%%", pct);
+    const float bx = CX - 30.0f, by = wy;
+    const uint32_t lvl = (b.usb || b.charging) ? 0x30D158 : pct <= 20 ? 0xFF453A : 0xC2C3CB;
+    fc_brect(fc_bat_out, bx, by - 7.5f, bx + 28, by + 7.5f, 4, 0x8E9099, v);
+    fc_brect(fc_bat_in, bx + 1.5f, by - 6, bx + 26.5f, by + 6, 2.5f, 0x000000, v);
+    fc_brect(fc_bat_fill, bx + 3.5f, by - 4.5f, bx + 3.5f + 21.0f * pct / 100.0f, by + 4.5f, 2, lvl, v);
+    fc_brect(fc_bat_nub, bx + 28.5f, by - 3, bx + 31.5f, by + 3, 1.5f, 0x8E9099, v);
+    text_base(fc_bat_txt, t20, fc_bat_str, bx + 34.0f, by + 6.5f, 1.0f, b.charging ? 0x30D158 : 0xC2C3CB, 1, &halo_black);
+    fc_bat_txt.on_black = true;
+    halo_view_commit(fc_bat_txt, v);
+    // Charging bolt in its own fixed slot to the right of the percent (lit gold while charging, hidden otherwise)
+    text_mid(fc_bolt, ic24, "\uf0e7", fc_mid_bolt, bx + 92.0f, by, 0.6f, 0xFDD663, b.charging ? 1.0f : 0, &halo_black);
+    fc_bolt.on_black = true;
+    halo_view_commit(fc_bolt, v);
+  } else {
+    fc_bat_out.alpha = fc_bat_in.alpha = fc_bat_fill.alpha = fc_bat_nub.alpha = fc_bat_txt.alpha = fc_bolt.alpha = 0;
+    halo_view_commit(fc_bat_out, v), halo_view_commit(fc_bat_in, v), halo_view_commit(fc_bat_fill, v);
+    halo_view_commit(fc_bat_nub, v), halo_view_commit(fc_bat_txt, v), halo_view_commit(fc_bolt, v);
+  }
+
   // The pill: as wide as its text right now (it follows the temperature's width spring)
   const float w = pill_width(), left = CX - w / 2;
   fc_pill.kind = HI_RRECT, fc_pill.x = CX, fc_pill.y = PILL_Y, fc_pill.w = w, fc_pill.h = PILL_H, fc_pill.r = PILL_H / 2;
   fc_pill.color = FACE_PILL, fc_pill.on_black = true, fc_pill.scale = 1, fc_pill.alpha = 1;
   halo_view_commit(fc_pill, v);
-  text_mid(fc_city, t24, WX_CITY[WX_HERE_IDX], fc_mid_city, CX, PILL_Y - PILL_H / 2 - 19.0f, 1.0f, FACE_DATE, 1, &halo_black);
+  text_mid(fc_city, t24, WX_CITY[clock_tz_idx % 3], halo_text_mid(t24, WX_CITY[clock_tz_idx % 3]), CX,
+           295.0f, 1.0f, FACE_DATE, 1, &halo_black);
   fc_city.on_black = true;
   halo_view_commit(fc_city, v);
   // The icon: the new one grows from 0.5 with an overshoot and rises a little, the old one shrinks, rises and fades
@@ -241,6 +292,10 @@ static void face_layout(const HaloView &v) {
 static void face_draw() {
   halo_item_draw(fc_bat_out), halo_item_draw(fc_bat_in), halo_item_draw(fc_bat_fill), halo_item_draw(fc_bat_nub);
   halo_item_draw(fc_bat_txt);
+  halo_item_draw(fc_bolt);
+  for (int i = 0; i < 3; i++) halo_item_draw(fc_w_arc[i]);
+  halo_item_draw(fc_w_dot);
+  halo_item_draw(fc_sec);
   halo_roll_draw(r_date), halo_roll_draw(r_time);
   halo_item_draw(fc_pill), halo_item_draw(fc_icon_out), halo_item_draw(fc_icon_in);
   halo_item_draw(fc_city);

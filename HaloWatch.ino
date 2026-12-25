@@ -43,11 +43,11 @@
 // No RTC chip on the board: time is synced over NTP and kept by the ESP32 while powered. Timezone and 12/24h format
 // are configurable in Settings (NVS); until NTP sets a plausible date halo_clock_valid() is false and face shows "--:--".
 static bool clock_24h = true;
-static uint8_t clock_tz_idx = 0;  // 0 = Zhuhai UTC+8, 1 = Santo Domingo UTC-4
-static const char *const CLOCK_TZ_STR[2] = {"CST-8", "AST4"};  // POSIX TZ: CST-8 = UTC+8, AST4 = UTC-4 (no DST)
+static uint8_t clock_tz_idx = 0;  // 0 Zhuhai, 1 Dongguan (both UTC+8), 2 Santo Domingo (UTC-4) — matches WX_CITY order
+static const char *const CLOCK_TZ_STR[3] = {"CST-8", "CST-8", "AST4"};  // POSIX TZ: CST-8 = UTC+8, AST4 = UTC-4
 
 static void clock_apply_tz() {
-  setenv("TZ", CLOCK_TZ_STR[clock_tz_idx ? 1 : 0], 1), tzset();
+  setenv("TZ", CLOCK_TZ_STR[clock_tz_idx % 3], 1), tzset();
 }
 
 // Wi-Fi credentials: seeded from wifi_creds.h into NVS ("wifinet") on first boot, then editable over serial
@@ -235,7 +235,7 @@ static void clock_poll() {
         Serial.printf("wifi: connected to %s, ip %s, rssi %d\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
                       WiFi.RSSI());
         WiFi.setSleep(true);
-        configTzTime(CLOCK_TZ_STR[clock_tz_idx ? 1 : 0], "ntp.aliyun.com", "time1.cloud.tencent.com", "pool.ntp.org");
+        configTzTime(CLOCK_TZ_STR[clock_tz_idx % 3], "ntp.aliyun.com", "time1.cloud.tencent.com", "pool.ntp.org");
         wx_kick = true;
       }
     } else if (wifi_try_ms == 0) {
@@ -259,7 +259,7 @@ static void clock_poll() {
       Serial.printf("wifi: connected to %s, ip %s, rssi %d\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str(),
                     WiFi.RSSI());
       WiFi.setSleep(true);
-      configTzTime(CLOCK_TZ_STR[clock_tz_idx ? 1 : 0], "ntp.aliyun.com", "time1.cloud.tencent.com", "pool.ntp.org");
+      configTzTime(CLOCK_TZ_STR[clock_tz_idx % 3], "ntp.aliyun.com", "time1.cloud.tencent.com", "pool.ntp.org");
       wx_kick = true;
     }
     const uint32_t limit = halo_clock_valid() ? 18000UL : 35000UL;

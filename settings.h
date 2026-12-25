@@ -250,7 +250,8 @@ static uint32_t pw_idle_chg_at;
 
 static void settings_refresh_texts() {
   snprintf(clock_fmt_sub, sizeof(clock_fmt_sub), clock_24h ? "24-hour format" : "12-hour format");
-  snprintf(clock_tz_sub, sizeof(clock_tz_sub), clock_tz_idx ? "Santo Domingo (UTC-4)" : "Zhuhai (UTC+8)");
+  static const char *const C_TZ_SUB[3] = {"Zhuhai (UTC+8)", "Dongguan (UTC+8)", "Santo Domingo (UTC-4)"};
+  snprintf(clock_tz_sub, sizeof(clock_tz_sub), "%s", C_TZ_SUB[clock_tz_idx % 3]);
   snprintf(pw_aod_sub, sizeof(pw_aod_sub), pw_aod_on ? "dim clock when idle" : "screen turns off");
   settings_fmt_timeout(pw_idle_sub, sizeof(pw_idle_sub), pw_idle_s);
 }
@@ -262,7 +263,7 @@ static void settings_load() {
   pw_aod_on = pw_aod_saved = se_prefs.getBool("aod", true);
   pw_idle_s = pw_idle_saved = pw_idle_seen = constrain(se_prefs.getInt("idle", PW_IDLE_S), 0, 3600);
   clock_24h = fmt24_saved = se_prefs.getBool("fmt24", true);
-  clock_tz_idx = tz_idx_saved = constrain(se_prefs.getUChar("tz_idx", 0), 0, 1);
+  clock_tz_idx = tz_idx_saved = constrain(se_prefs.getUChar("tz_idx", 0), 0, 2);
   clock_apply_tz();
   settings_refresh_texts();
 }
@@ -324,11 +325,13 @@ static void settings_update(float dt) {
       settings_refresh_texts();
       Serial.printf("clock: format %s\n", clock_24h ? "24h" : "12h");
     } else if (SE_ROWS[se_armed].action == SE_TOGGLE_TZ) {
-      clock_tz_idx = clock_tz_idx ? 0 : 1;
+      clock_tz_idx = (clock_tz_idx + 1) % 3;
       clock_apply_tz();
+      fc_offset = 0;
       fc_min = fc_hour = fc_yday = -1, fc_check = true, clock_m = clock_h = -1;
+      face_weather(false);
       settings_refresh_texts();
-      Serial.printf("clock: timezone %s\n", clock_tz_idx ? "Santo Domingo UTC-4" : "Zhuhai UTC+8");
+      Serial.printf("clock: timezone %s\n", clock_tz_sub);
     } else if (SE_ROWS[se_armed].screen) {
       halo_nav_open(*SE_ROWS[se_armed].screen);
     }
