@@ -258,7 +258,7 @@ static void face_layout(const HaloView &v) {
     fc_bat_txt.on_black = true;
     halo_view_commit(fc_bat_txt, v);
     // Charging bolt in its own fixed slot to the right of the percent (lit gold while charging, hidden otherwise)
-    text_mid(fc_bolt, ic24, "\uf0e7", fc_mid_bolt, bx + 92.0f, by, 0.6f, 0xFDD663, b.charging ? 1.0f : 0, &halo_black);
+    text_mid(fc_bolt, ic24, "\uf0e7", fc_mid_bolt, bx + 34.0f + halo_text_width(t20, "100%") + 16.0f, by, 0.6f, 0xFDD663, b.charging ? 1.0f : 0, &halo_black);
     fc_bolt.on_black = true;
     halo_view_commit(fc_bolt, v);
   } else {
