@@ -313,12 +313,12 @@ struct Entry {
   const char *title, *sub, *icon;  // значок — Font Awesome (шрифт ic24)
   uint32_t color;
 };
-static Entry ENTRIES[] = {
+static const Entry ENTRIES[] = {
     {"Stopwatch", "timer & countdown", "", 0x78D9EC},
-    {"Alarm", "rings at 7:30", "", 0xFDD663},
-    {"Music", "piano classics", "", 0xF6B5EA},
+    {"Alarm", "daily alarm", "", 0xFDD663},
+    {"Music", "music player", "", 0xF6B5EA},
     {"Weather", "now and hourly", "", 0xFFB030},
-    {"Settings", "display brightness", "", 0xA8C7FA},
+    {"Settings", "system settings", "", 0xA8C7FA},
 };
 #define N_ENTRIES (int)(sizeof(ENTRIES) / sizeof(ENTRIES[0]))
 

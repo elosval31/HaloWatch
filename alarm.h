@@ -21,7 +21,7 @@ static int al_press_btn = -1, al_rep_btn = -1;
 static uint32_t al_rep_ms;
 static bool al_arc_drag, av_arc_drag;
 static volatile bool al_cmd_test, al_cmd_stop;
-static char al_time_str[12], al_card_sub[20], al_on_str[8];
+static char al_time_str[12], al_on_str[8];
 static char al_ring_head[16] = "Alarm", al_ring_big[12] = "00:00";
 static char al_vol_pct[12], al_vol_sub[16], al_vol_lbl[16];
 static const char *const AL_STEP_LABEL[4] = {"- Hour", "+ Hour", "- Min", "+ Min"};
@@ -73,7 +73,6 @@ static int alarm_fill(int16_t *out, int n) {
 static void alarm_update_texts() {
   snprintf(al_time_str, sizeof(al_time_str), "%02d:%02d", al_hour, al_min);
   snprintf(al_on_str, sizeof(al_on_str), al_enabled ? "On" : "Off");
-  snprintf(al_card_sub, sizeof(al_card_sub), al_enabled ? "On %02d:%02d" : "Off %02d:%02d", al_hour, al_min);
   snprintf(al_vol_pct, sizeof(al_vol_pct), "%d%%", al_vol * 10);
   snprintf(al_vol_sub, sizeof(al_vol_sub), "%d%%", al_vol * 10);
   snprintf(al_vol_lbl, sizeof(al_vol_lbl), "Vol %d%%", al_vol * 10);
@@ -240,7 +239,6 @@ static void alarm_build() {
   al_mid_vlbl = halo_text_mid(t20, "Vol 80%");
   av_mid_head = halo_text_mid(t_title, "Alarm volume");
   av_mid_i[0] = halo_text_mid(ic24, "\uf067"), av_mid_i[1] = halo_text_mid(ic24, "\uf068");
-  ENTRIES[1].sub = al_card_sub;
   halo_command("alarm", [](const char *a) {
     if (!*a) {
       Serial.printf("alarm: %s %02d:%02d, volume %d/10, ringing %d\n", al_enabled ? "on" : "off", al_hour, al_min, al_vol,
