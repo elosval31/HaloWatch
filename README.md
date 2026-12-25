@@ -53,7 +53,7 @@ python tools/halo_music.py . --flash --port COM12
 
 ## Features and Settings
 
-- **Watch face:** 24-hour or 12-hour clock (toggle in Settings), date, Zhuhai weather pill (tap to open Weather), and a mini battery icon + percent above the date. Battery turns green on USB, red at ≤20%. Tapping outside the pill plays a short date/digit roll demo; swiping up opens the gallery.
+- **Watch face:** 24-hour or 12-hour clock (toggle in Settings), date, a `Zhuhai` city label above the Zhuhai weather pill (tap either to open Weather), and a mini battery icon + percent above the date. Battery turns green on USB, red at ≤20%. Tapping elsewhere on the clock does nothing (time never jumps from touch); swiping up opens the gallery (5 cards, no trailing More button).
 - **Gallery cards:**
   - **Stopwatch** — page 0 Stopwatch (start/pause/resume, lap while running, reset, hundredths) and page 1 Countdown Timer (`±1m`/`±10s` steppers, `1m`/`3m`/`5m`/`10m` presets that start immediately, start/pause, reset). Timer keeps CPU awake to finish on time even if you leave the screen and rings the speaker chime with a `Timer / Done` overlay.
   - **Alarm** — one daily alarm (`± Hour` / `± Min`, `On`/`Off` toggle, `Test` button, `Vol` pill + left-edge volume arc, full `Alarm volume` screen with `+`/`−` buttons). Chime at alarm volume, tap or 60 s to stop. Alarm volume (set on the Alarm screen via `Vol` or the left-edge arc) is independent of music volume and saved to flash.

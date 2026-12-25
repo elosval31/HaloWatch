@@ -22,7 +22,7 @@
 // AmoledWear, но оба экрана вживую, без снимков), дуги — HI_ARC, время по дуге — halo_text_arc. Отдельного чипа часов
 // реального времени на плате нет: дата и время синхронизируются по NTP через Wi-Fi (UTC+8, clock_begin / clock_poll ниже).
 // На экран уходит только изменившееся: в покое кадры не рисуются вовсе.
-// Команды: face / face off (циферблат / галерея), open N (0 — «Страницы» … 4, 5 — кнопка у края), back, page N, demo, wx (погода сейчас), fx N, tick [N], day,
+// Команды: face / face off (циферблат / галерея), open N (0 — Stopwatch … 4 — Settings), back, page N, demo, wx (погода сейчас), fx N, tick [N], day,
 // tap/press/swipe/drag/fling (искусственный палец); приборы — trace, rec, shot, prof, sys, log.
 #pragma GCC optimize("O3", "fast-math")
 #include <Halo.h>
@@ -329,12 +329,7 @@ static const Entry ENTRIES[] = {
 #define TT_R 219.0f      // радиус середины букв времени сверху (отступ от края 2 dp)
 // Кнопка у края в конце ленты (EdgeButton, как пример WearKit «Кнопка у края»): сверху — скруглённые углы, бока — по
 // изгибу экрана с отступом 20 px, низ — плавной дугой в 3 dp от края (эллипс: внизу нет острия). Растёт снизу, пока ленту листают к концу: высота — ровно по
-// прокрутке, а скачок больше 16 dp без прокрутки — пружиной 400/1 (ScreenScaffold.kt). Ниже 30 dp гаснет фон, ниже
-// 38 dp — надпись (EdgeButton.kt). Нажатие «сжимает» верхние углы, как у карточек; открывает заглушку «More»
-#define EB_FULL 107.0f         // во весь рост: 140 px (70 dp) выдвигалась слишком далеко — край по пробе пальцем
-#define EB_R 227.0f            // низ — по кругу экрана с отступом 3 dp
-#define EB_W 300.0f
-#define EB_ID N_ENTRIES        // open N_ENTRIES — экран кнопки
+// Скролл галереи — Wear OS TransformingLazyColumn: карточки у краёв уменьшаются и бледнеют, инерция, «резина».
 static HaloList menu;
 static Press m_press[N_ENTRIES];
 static int m_armed = -1, open_req = -1, cur;  // cur — открытый пункт
@@ -352,12 +347,6 @@ static char time_str[8] = "--:--";
 static int clock_h = -1, clock_m = -1;
 static HaloItem m_head, m_time, m_sc[3];
 static HaloItem m_bg[N_ENTRIES], m_disc[N_ENTRIES], m_icon[N_ENTRIES], m_title[N_ENTRIES], m_sub[N_ENTRIES];
-static HaloSpring eb_h;  // видимая высота кнопки у края, px
-static HaloSpringK K_EB;
-static Press eb_press;
-static bool eb_armed;
-static float mid_eb;
-static HaloItem m_eb, m_eb_txt;
 
 // Пришли на циферблат (halo_nav_face зовёт enter главного): в следующий раз галерея — с начала, как при запуске
 static void menu_enter() {
@@ -365,31 +354,21 @@ static void menu_enter() {
   m_armed = -1, tt_k = 1;
   halo_spring_set(sc_pos, 0), halo_spring_set(sc_vis, 0);
   for (auto &p : m_press) halo_spring_set(p.s, 0), p.going_down = false;
-  halo_spring_set(eb_h, 0), halo_spring_set(eb_press.s, 0), eb_press.going_down = eb_armed = false;
 }
 
 static void menu_update(float dt) {
   HaloFinger &f = halo_finger;
   halo_list_update(menu, dt);
-  // Кнопка у края: во весь рост в конце ленты, ниже — на сколько не долистали (за краем, в «резине», — во весь рост)
-  eb_h.target = halo_clamp01(1 - (menu.scroll - halo_list_min(menu)) / EB_FULL) * EB_FULL;
-  const bool scrolling = f.owner == &menu || menu.flinging || menu.back_on;
-  if (scrolling || fabsf(eb_h.target - eb_h.x) <= 16 * DP) eb_h.x = eb_h.target, eb_h.v = 0;
-  halo_spring_run(eb_h, K_EB, dt);
-  // Нажатие на карточку (или на кнопку у края — она поверх ленты) — анимация нажатия, отпустил — открыть
+  // Нажатие на карточку — анимация нажатия, отпустил — открыть
   if (f.pressed) {
     const int i = halo_list_hit(menu, f.y0);
-    m_armed = i >= 1 ? i - 1 : -1;
+    m_armed = i >= 1 && i <= N_ENTRIES ? i - 1 : -1;
     if (m_armed >= 0 && fabsf(f.x0 - CX) > M_ITEM_W / 2 * menu.fx[i].s) m_armed = -1;
-    eb_armed = eb_h.x > 60 && f.y0 > CX + EB_R - eb_h.x && fabsf(f.x0 - CX) < EB_W / 2;
-    if (eb_armed) m_armed = -1;
   }
-  if (f.dragging) m_armed = -1, eb_armed = false;
+  if (f.dragging) m_armed = -1;
   if (f.tap && m_armed >= 0) open_req = m_armed;
-  if (f.tap && eb_armed) open_req = EB_ID;
   for (int i = 0; i < N_ENTRIES; i++) press_update(m_press[i], i == m_armed && f.down, dt);
-  press_update(eb_press, eb_armed && f.down, dt);
-  if (!f.down) m_armed = -1, eb_armed = false;
+  if (!f.down) m_armed = -1;
   // Время сверху уезжает и уменьшается за первые 36 dp прокрутки (ScrollAway: сдвиг 24 dp, до 0,5)
   tt_k = 1 - halo_clamp01((menu.top - menu.scroll) / (36 * DP));
   sc_pos.target = halo_list_progress(menu);
@@ -425,14 +404,6 @@ static void menu_layout(const HaloView &v) {
     halo_view_commit(bg, v), halo_view_commit(dc, v), halo_view_commit(m_icon[k], v);
     halo_view_commit(m_title[k], v), halo_view_commit(m_sub[k], v);
   }
-  // Кнопка у края: фон гаснет ниже 30 dp высоты, надпись — ниже 38 dp; нажатие «сжимает» верхние углы 48 → 32
-  const float eh = eb_h.x, ep = halo_clamp01(eb_press.s.x), e_top = CX + EB_R - eh;
-  const float e_bg = halo_clamp01((eh - 4 * DP) / (26 * DP)), e_txt = halo_clamp01((eh - 30 * DP) / (8 * DP));
-  m_eb.kind = HI_EDGE, m_eb.x = CX, m_eb.y = CX, m_eb.r = EB_R, m_eb.h = eh, m_eb.w = EB_W, m_eb.v = 48 + (32 - 48) * ep;
-  m_eb.scale = 1, m_eb.color = CARD_HI, m_eb.alpha = eh > 1 ? e_bg : 0, m_eb.on_black = true;
-  text_mid(m_eb_txt, t24, "More", mid_eb, CX, e_top + fminf(eh, EB_FULL) * 0.4f, 1, TEXT, eh > 1 ? e_txt : 0,
-           &m_eb);
-  halo_view_commit(m_eb, v), halo_view_commit(m_eb_txt, v);
   // Время по дуге сверху: при прокрутке уезжает вверх на 24 dp, уменьшается и гаснет до 0,5 — и пропадает
   // (маска, запечённая раз в минуту; масштаб — от верхней середины)
   const float k = 0.5f + 0.5f * tt_k, top = tt_y - 24 * DP * (1 - tt_k), left = CX - (CX - tt_x) * k;
@@ -460,7 +431,6 @@ static void menu_draw() {
     halo_item_draw(m_bg[k]), halo_item_draw(m_disc[k]), halo_item_draw(m_icon[k]);
     halo_item_draw(m_title[k]), halo_item_draw(m_sub[k]);
   }
-  halo_item_draw(m_eb), halo_item_draw(m_eb_txt);
   halo_item_draw(m_time);
   for (auto &it : m_sc) halo_item_draw(it);
 }
@@ -484,34 +454,11 @@ static void menu_build() {
   float heights[N_ENTRIES + 1];
   heights[0] = M_HEAD_H;
   for (int i = 0; i < N_ENTRIES; i++) heights[i + 1] = M_ITEM_H;
-  // Низ последней карточки в конце ленты — 333 (было 300: лента и кнопка у края выдвигались слишком далеко; край
-  // поставлен там, где его оставил пользователь, — на 33 px ниже), до кнопки — 20 px
-  halo_list_init(menu, heights, N_ENTRIES + 1, 64, 333, true);
+  halo_list_init(menu, heights, N_ENTRIES + 1, 64, 350, true);
   mid_head = halo_text_mid(t_title, "Gallery");
   mid_icon = halo_text_mid(ic24, ENTRIES[1].icon);  // все значки — по одной середине (как в WearKit)
   mid_time = halo_text_mid(t24, "0123456789");
-  mid_eb = halo_text_mid(t24, "More");
-  K_EB = halo_spring(halo_stiff(400), 1);
   halo_text_arc(tt_mask, t24, time_str, mid_time, TT_R, 0, false, 1, &tt_x, &tt_y);
-}
-
-// ---------- Заглушки: название по центру ----------
-static HaloItem st_title;
-static float st_mid;
-
-static const char *st_text;  // название: карточки или кнопки у края
-
-static void stub_enter() {
-  st_text = cur < N_ENTRIES ? ENTRIES[cur].title : "More";
-  st_mid = halo_text_mid(t_title, st_text);
-}
-static void stub_layout(const HaloView &v) {
-  text_mid(st_title, t_title, st_text, st_mid, CX, CX, 1, TEXT, 1, &halo_black);
-  st_title.on_black = true;
-  halo_view_commit(st_title, v);
-}
-static void stub_draw() {
-  halo_item_draw(st_title);
 }
 
 #include "weather.h"  // экран «Weather» (погода по макету design/weather_mockup.webp)
@@ -531,7 +478,6 @@ static volatile bool al_ringing, tm_run;  // будильник звонит —
 // назад с погоды поверх циферблата; Settings — оба, но только от самого края (вниз — от верхних 90 px, вверх — от
 // нижних 70), остальное — прокрутка списка; заглушки — оба; сама галерея — только вниз от верхнего края
 static const HaloScreen MENU = {menu_enter, menu_update, menu_layout, menu_draw};
-static const HaloScreen STUB = {stub_enter, nullptr, stub_layout, stub_draw, false, HALO_HOME_BOTH};
 static const HaloScreen ALARM = {alarm_enter, alarm_update, alarm_layout, alarm_draw, false, HALO_HOME_BOTH};
 static const HaloScreen FACE = {nullptr, face_update, face_layout, face_draw};
 
@@ -547,9 +493,9 @@ static void update(float dt) {
   player_tick(dt);      // музыка и анимации плеера — играет и при закрытом экране
   if (pw_mode == PW_AOD) return power_layout();  // Always On: только тусклые дата и часы
   if (cmd_open >= 0) open_req = cmd_open, cmd_open = -1;
-  if (open_req >= 0 && halo_nav_at_home()) {  // открыть: переход Android 16
+  if (open_req >= 0 && open_req < N_ENTRIES && halo_nav_at_home()) {  // открыть: переход Android 16
     cur = open_req;
-    halo_nav_open(cur == 0 ? PAGES : cur == 1 ? ALARM : cur == 2 ? PLAYER : cur == 3 ? WEATHER : cur == 4 ? SETTINGS : STUB);
+    halo_nav_open(cur == 0 ? PAGES : cur == 1 ? ALARM : cur == 2 ? PLAYER : cur == 3 ? WEATHER : SETTINGS);
   }
   open_req = -1;
   halo_nav_update(dt);  // свайпы к циферблату и назад, переходы, update и раскладка экранов
@@ -585,7 +531,7 @@ void setup() {
   alarm_build();         // будильник: время и On/Off из флеша, команда alarm
   halo_nav_begin(MENU);  // главный — меню; команда back — назад
   halo_nav_face(FACE);   // под ним — циферблат: с него запуск
-  halo_command("open", [](const char *a) { cmd_open = constrain(atoi(a), 0, EB_ID); });
+  halo_command("open", [](const char *a) { cmd_open = constrain(atoi(a), 0, N_ENTRIES - 1); });
   halo_command("page", [](const char *a) { pg.target = constrain(atoi(a), 0, PG_N - 1); });
   HaloConfig cfg;
   cfg.name = "HaloWatch";

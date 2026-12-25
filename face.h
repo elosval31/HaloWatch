@@ -8,8 +8,8 @@
 // what moves is redrawn. The date and time come from NTP over Wi-Fi (HaloWatch.ino); the weather pill shows live
 // weather for Zhuhai from Open-Meteo (weather.h, WX_HERE_IDX).
 //
-// A tap anywhere but the pill — a demo: the digits and date jump and roll (10 s later the clock rolls back to the real
-// time). A tap on the pill opens the Weather screen right over the face
+// Taps on the clock do nothing (time never jumps from a touch). A tap on the weather pill or city label opens the
+// Weather screen right over the face
 // (halo_nav_face_open: back — swipe up from the bottom edge). The transition is Fade (fixed: docs/halo.md, section 10;
 // it used to be chosen in Settings and by a long press here).
 //
@@ -18,7 +18,7 @@
 // (assets/halo.conf), the icons from shapes fitted to the mockup (assets/gen_icons.py). The whole face is then drawn
 // FACE_SCALE times larger around the screen center (asked for: closer to the edges); fonts and icons are made at that
 // size, not stretched at runtime.
-// Commands: demo (as a tap), wx (print weather and fetch now), fx N (another transition 0..2 until a reboot, to compare), tick [N] (the clock N minutes ahead),
+// Commands: wx (print weather and fetch now), fx N (another transition 0..2 until a reboot, to compare), tick [N] (the clock N minutes ahead),
 // day (a day ahead). Included from HaloWatch.ino after weather.h.
 
 #define FACE_DATE 0xC2C3CB  // the date: light gray with a cool tint
@@ -53,6 +53,8 @@ static const char *const MONTH[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
 
 static HaloRoll r_time, r_date, r_temp;
 static HaloItem fc_pill, fc_icon_in, fc_icon_out;
+static HaloItem fc_city;
+static float fc_mid_city;
 static HaloSpring fc_icon_t;  // icon change: 0 -> 1
 static HaloSpringK K_ICON;
 static const HaloImage *fc_icon, *fc_icon_old;
@@ -116,6 +118,7 @@ static void face_build() {
   halo_roll_init(r_date, f_date, "HOT0123");
   r_temp.rise = 15 * FACE_SCALE;  // the temperature rolls inside the pill (its letters are drawn with the pill's colors)
   halo_roll_init(r_temp, f_temp, "0123456789", 0);
+  fc_mid_city = halo_text_mid(t24, WX_CITY[WX_HERE_IDX]);
   halo_roll_set(r_time, "--:--", false);
   face_weather(false);
   halo_spring_set(fc_icon_t, 1);
@@ -174,14 +177,13 @@ static void face_open_weather() {
   halo_nav_face_open(WEATHER, fc_fx, CX, PILL_Y, pill_width(), PILL_H);
 }
 
-// Only while the face is on screen and still: the pill opens the Weather screen, anything else — the demo
+// Pill or city label opens the Weather screen; tapping elsewhere on the clock does nothing (clock never jumps)
 static void face_update(float) {
   const HaloFinger &f = halo_finger;
   if (!f.tap || f.owner) return;
-  if (fabsf(f.x - CX) < pill_width() / 2 + 10 && fabsf(f.y - PILL_Y) < PILL_H / 2 + 10)
-    face_open_weather();
-  else
-    face_demo();
+  const bool on_pill = fabsf(f.x - CX) < pill_width() / 2 + 10 && fabsf(f.y - PILL_Y) < PILL_H / 2 + 10;
+  const bool on_city = fabsf(f.x - CX) < 90 && fabsf(f.y - 295) < 20;
+  if (on_pill || on_city) face_open_weather();
 }
 
 static void fc_brect(HaloItem &it, float x0, float y0, float x1, float y1, float r, uint32_t col, const HaloView &v) {
@@ -220,6 +222,9 @@ static void face_layout(const HaloView &v) {
   fc_pill.kind = HI_RRECT, fc_pill.x = CX, fc_pill.y = PILL_Y, fc_pill.w = w, fc_pill.h = PILL_H, fc_pill.r = PILL_H / 2;
   fc_pill.color = FACE_PILL, fc_pill.on_black = true, fc_pill.scale = 1, fc_pill.alpha = 1;
   halo_view_commit(fc_pill, v);
+  text_mid(fc_city, t24, WX_CITY[WX_HERE_IDX], fc_mid_city, CX, PILL_Y - PILL_H / 2 - 19.0f, 1.0f, FACE_DATE, 1, &halo_black);
+  fc_city.on_black = true;
+  halo_view_commit(fc_city, v);
   // The icon: the new one grows from 0.5 with an overshoot and rises a little, the old one shrinks, rises and fades
   // out quickly (gone by a third of the way: two half-transparent icons on top of each other look muddy)
   const float t = fc_icon_t.x, ix = left + PILL_ICON;
@@ -238,5 +243,6 @@ static void face_draw() {
   halo_item_draw(fc_bat_txt);
   halo_roll_draw(r_date), halo_roll_draw(r_time);
   halo_item_draw(fc_pill), halo_item_draw(fc_icon_out), halo_item_draw(fc_icon_in);
+  halo_item_draw(fc_city);
   halo_roll_draw(r_temp);
 }
