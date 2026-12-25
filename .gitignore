@@ -1,0 +1,7 @@
+build/
+wifi_creds.h
+secrets.h
+*.elf
+*.map
+__pycache__/
+*.pyc
